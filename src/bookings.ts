@@ -182,6 +182,13 @@ export function bookingRoutes(app: FastifyInstance, db: Db, options: BookingOpti
         // maxProperties rather than additionalProperties: false, which Fastify's validator would strip silently, not reject.
         body: { type: 'object', required: ['partySize'], maxProperties: 1, properties: { partySize: { type: 'integer', minimum: 1 } } },
       },
+      // Fastify coerces "3" to 3 during validation; this endpoint is strict, so check the raw body first.
+      preValidation: async (req) => {
+        const b = req.body as { partySize?: unknown } | null;
+        if (b && typeof b === 'object' && 'partySize' in b && typeof b.partySize !== 'number') {
+          throw new ApiError(400, 'invalid_request', 'partySize must be an integer of 1 or more.');
+        }
+      },
     },
     async (req) => {
       const { partySize } = req.body;
