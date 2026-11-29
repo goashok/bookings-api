@@ -18,6 +18,10 @@ DATABASE_URL=postgres://bookings:bookings@localhost:5433/bookings npm start
 The API listens on port 3000 (`PORT`) and applies any new migrations when it starts
 (`npm run migrate` applies them alone).
 
+To try a front end against it without PostgreSQL, `npm run dev:local` runs it on PGlite, an
+in-process PostgreSQL, in memory, on `127.0.0.1:3000`, with two venues and three upcoming bookings
+for the guest `sam@example.com`. Nothing is kept when it stops.
+
 ## Test it
 
 ```sh
@@ -73,6 +77,8 @@ src/venues.ts      venues and resources
 src/bookings.ts    bookings, cancelling, a venue's day, availability
 src/time.ts        local times in a venue's time zone
 src/db.ts          the database: queries and transactions
+src/pglite.ts      the same on PGlite, for the tests and dev:local
+src/local.ts       dev:local: the API in memory, with sample data
 src/migrate.ts     applies migrations/*.sql
 test/              the tests, and test/support.ts which sets them up
 ```

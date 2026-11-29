@@ -2,25 +2,12 @@
 // file, emptied before each test. With TEST_DATABASE_URL set, on that PostgreSQL instead (one at a
 // time: `vitest run --no-file-parallelism`), where requests really run side by side.
 
-import { PGlite, type Transaction } from '@electric-sql/pglite';
+import { PGlite } from '@electric-sql/pglite';
 import { afterAll, beforeAll, beforeEach } from 'vitest';
 import { buildApp } from '../src/app.ts';
 import { postgres, type Db } from '../src/db.ts';
+import { pglite } from '../src/pglite.ts';
 import { migrate } from '../src/migrate.ts';
-
-function wrap(on: PGlite | Transaction): Db {
-  const db: Db = {
-    async query<R>(sql: string, params?: unknown[]) {
-      if (params?.length) return { rows: (await on.query<R>(sql, params)).rows };
-      // Without parameters a query may hold several statements, as a migration does.
-      const results = await on.exec(sql);
-      return { rows: (results.at(-1)?.rows ?? []) as R[] };
-    },
-    transaction: (fn) => ('transaction' in on ? on.transaction((tx) => fn(wrap(tx))) : fn(db)),
-    close: async () => undefined,
-  };
-  return db;
-}
 
 /** Monday 23 November 2026, 09:00 UTC, unless a test moves it. */
 export const NOW = new Date('2026-11-23T09:00:00Z');
@@ -28,7 +15,7 @@ export const NOW = new Date('2026-11-23T09:00:00Z');
 export function setup() {
   const url = process.env.TEST_DATABASE_URL;
   const pg = url ? undefined : new PGlite();
-  const base = pg ? wrap(pg) : postgres(url!);
+  const base = pg ? pglite(pg) : postgres(url!);
   // `latency.ms` delays every query inside a transaction, as a slow network would, so that
   // requests racing for the same time really overlap.
   const latency = { ms: 0 };
