@@ -1,7 +1,8 @@
 // Runs the API on this machine with nothing else: PGlite in memory instead of PostgreSQL, with a
 // few venues and bookings for the guest sam@example.com. For trying a front end against it, and
 // for tests that need the API running. `npm run dev:local`; PORT (3000) and HOST (127.0.0.1).
-// Everything is gone when it stops.
+// Everything is gone when it stops. `POST /__local/reset` puts the sample data back, for a test
+// that starts from it; only this local server has that route.
 
 import { PGlite } from '@electric-sql/pglite';
 import { buildApp } from './app.ts';
@@ -11,6 +12,11 @@ import { pglite } from './pglite.ts';
 const db = pglite(new PGlite());
 await migrate(db);
 const app = buildApp({ db, logger: true });
+app.post('/__local/reset', async (_req, reply) => {
+  await db.query('TRUNCATE bookings, resources, venues');
+  await seed();
+  return reply.code(204).send();
+});
 await seed();
 await app.listen({ port: Number(process.env.PORT ?? 3000), host: process.env.HOST ?? '127.0.0.1' });
 

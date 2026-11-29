@@ -20,7 +20,8 @@ The API listens on port 3000 (`PORT`) and applies any new migrations when it sta
 
 To try a front end against it without PostgreSQL, `npm run dev:local` runs it on PGlite, an
 in-process PostgreSQL, in memory, on `127.0.0.1:3000`, with two venues and three upcoming bookings
-for the guest `sam@example.com`. Nothing is kept when it stops.
+for the guest `sam@example.com`. Nothing is kept when it stops. `POST /__local/reset` puts that
+sample data back, for tests that each start from it; only this local server has the route.
 
 ## Test it
 
