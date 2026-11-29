@@ -48,6 +48,7 @@ Request and response bodies are JSON. Times are instants with an offset
 | `GET /bookings?guestEmail=` | the guest's confirmed bookings that haven't ended, soonest first, with venue and resource names and the venue's time zone |
 | `GET /bookings/:id` | a booking |
 | `POST /bookings/:id/cancel` | cancels a confirmed booking |
+| `POST /bookings/:id/party-size` | `{ partySize }`: changes the party size of a confirmed booking that hasn't started, up to the resource's capacity |
 | `GET /venues/:id/bookings?date=YYYY-MM-DD` | the confirmed bookings starting on that local day |
 | `GET /resources/:id/availability?date=YYYY-MM-DD&minutes=60` | free times that day, every 15 minutes |
 
@@ -66,7 +67,7 @@ Every error is `{ "error": "<code>", "message": "<words for a person>" }`.
 | 409 | `already_booked` | the resource is booked at an overlapping time |
 | 409 | `already_cancelled` | the booking was cancelled before |
 | 422 | `unknown_time_zone`, `invalid_opening_hours`, `duplicate_resource` | a venue or resource that can't be made |
-| 422 | `invalid_time`, `invalid_duration`, `in_the_past`, `party_too_large`, `outside_opening_hours` | a booking that breaks a rule |
+| 422 | `invalid_time`, `invalid_duration`, `in_the_past`, `party_too_large`, `outside_opening_hours` | a booking that breaks a rule (`in_the_past` also when changing a booking that has started) |
 | 422 | `invalid_date` | a date that isn't on the calendar |
 
 ## Layout

@@ -27,7 +27,7 @@ async function seed(): Promise<void> {
   };
   const zone = 'Europe/London';
   const bistro = await post('/venues', { name: 'The Corner Bistro', timeZone: zone, opensAt: '12:00', closesAt: '23:00' });
-  const table4 = await post(`/venues/${bistro.id}/resources`, { name: 'Table 4', capacity: 2 });
+  const table4 = await post(`/venues/${bistro.id}/resources`, { name: 'Table 4', capacity: 4 });
   const table9 = await post(`/venues/${bistro.id}/resources`, { name: 'Table 9', capacity: 4 });
   const tennis = await post('/venues', { name: 'Riverside Tennis', timeZone: zone, opensAt: '07:00', closesAt: '22:00' });
   const court2 = await post(`/venues/${tennis.id}/resources`, { name: 'Court 2', capacity: 4 });
