@@ -79,6 +79,81 @@ describe('cancelling', () => {
   });
 });
 
+describe('changing the party size', () => {
+  const ZERO = '00000000-0000-0000-0000-000000000000';
+  const change = (id: string, body: unknown) => call('POST', `/bookings/${id}/party-size`, body);
+  const made = async () => {
+    const { table } = await venueWithTable();
+    const b = await book(table.id, '2026-11-24T19:00:00Z', '2026-11-24T21:00:00Z');
+    return b.body;
+  };
+
+  it('saves the new size and changes nothing else', async () => {
+    const before = await made();
+    const res = await change(before.id, { partySize: 4 });
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ ...before, partySize: 4 });
+    expect((await call('GET', `/bookings/${before.id}`)).body).toEqual({ ...before, partySize: 4 });
+    const list = await call('GET', '/bookings?guestEmail=ada@example.com');
+    expect(list.body.bookings).toHaveLength(1);
+    expect(list.body.bookings[0]).toMatchObject({ id: before.id, partySize: 4 });
+  });
+
+  it('answers 200 with the booking unchanged for its current size', async () => {
+    const before = await made();
+    const res = await change(before.id, { partySize: 2 });
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual(before);
+  });
+
+  it('rejects a body that does not fit, leaving the booking as it was', async () => {
+    const before = await made();
+    for (const body of [{}, { partySize: 0 }, { partySize: -1 }, { partySize: 2.5 }, { partySize: 3, extra: true }]) {
+      const res = await change(before.id, body);
+      expect(res.status).toBe(400);
+      expect(res.body.error).toBe('invalid_request');
+    }
+    expect((await call('GET', `/bookings/${before.id}`)).body.partySize).toBe(2);
+  });
+
+  it('rejects an id that is not valid like cancel does, and an unknown id with 404', async () => {
+    const cancel = await call('POST', '/bookings/nope/cancel');
+    const res = await change('nope', { partySize: 3 });
+    expect(res.status).toBe(400);
+    expect(res.body).toEqual(cancel.body);
+    expect((await change(ZERO, { partySize: 3 })).body).toEqual({ error: 'not_found', message: 'No booking with that id.' });
+    expect((await change(ZERO, { partySize: 3 })).status).toBe(404);
+  });
+
+  it('refuses a party above capacity, leaving the size as it was', async () => {
+    const before = await made();
+    const res = await change(before.id, { partySize: 5 });
+    expect(res.status).toBe(422);
+    expect(res.body).toEqual({ error: 'party_too_large', message: 'Table 1 seats up to 4; this party is 5.' });
+    expect((await call('GET', `/bookings/${before.id}`)).body.partySize).toBe(2);
+  });
+
+  it('refuses a cancelled booking', async () => {
+    const before = await made();
+    await call('POST', `/bookings/${before.id}/cancel`);
+    const res = await change(before.id, { partySize: 3 });
+    expect(res.status).toBe(409);
+    expect(res.body).toEqual({ error: 'already_cancelled', message: 'This booking is already cancelled.' });
+    expect((await call('GET', `/bookings/${before.id}`)).body.partySize).toBe(2);
+  });
+
+  it('refuses a booking that has started, or starts now', async () => {
+    const before = await made();
+    for (const at of ['2026-11-24T19:00:00Z', '2026-11-24T20:00:00Z']) {
+      clock.now = new Date(at);
+      const res = await change(before.id, { partySize: 3 });
+      expect(res.status).toBe(422);
+      expect(res.body).toEqual({ error: 'in_the_past', message: 'Only a booking that has not started can be changed.' });
+    }
+    expect((await call('GET', `/bookings/${before.id}`)).body.partySize).toBe(2);
+  });
+});
+
 describe("a venue's day", () => {
   it("lists the day's confirmed bookings, by the venue's local date", async () => {
     const { venue, table } = await venueWithTable({ timeZone: 'America/New_York' });

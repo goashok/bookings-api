@@ -174,6 +174,33 @@ export function bookingRoutes(app: FastifyInstance, db: Db, options: BookingOpti
     throw conflict('already_cancelled', 'This booking is already cancelled.');
   });
 
+  app.post<{ Params: { id: string }; Body: { partySize: number } }>(
+    '/bookings/:id/party-size',
+    {
+      schema: {
+        params: idParams,
+        // maxProperties rather than additionalProperties: false, which Fastify's validator would strip silently, not reject.
+        body: { type: 'object', required: ['partySize'], maxProperties: 1, properties: { partySize: { type: 'integer', minimum: 1 } } },
+      },
+    },
+    async (req) => {
+      const { partySize } = req.body;
+      return db.transaction(async (tx) => {
+        const found = await tx.query<BookingRow>('SELECT * FROM bookings WHERE id = $1', [req.params.id]);
+        if (!found.rows[0]) throw notFound('booking');
+        // Lock the resource as creating a booking does, then read the booking again: it may have changed while waiting.
+        const { resource } = await getResource(tx, found.rows[0].resource_id, { lock: true });
+        const current = (await tx.query<BookingRow>('SELECT * FROM bookings WHERE id = $1', [req.params.id])).rows[0];
+        if (!current) throw notFound('booking');
+        if (current.status === 'cancelled') throw conflict('already_cancelled', 'This booking is already cancelled.');
+        if (new Date(current.starts_at).getTime() <= options.now().getTime()) throw ruleBroken('in_the_past', 'Only a booking that has not started can be changed.');
+        if (partySize > resource.capacity) throw ruleBroken('party_too_large', `${resource.name} seats up to ${resource.capacity}; this party is ${partySize}.`);
+        const { rows } = await tx.query<BookingRow>('UPDATE bookings SET party_size = $2 WHERE id = $1 RETURNING *', [req.params.id, partySize]);
+        return booking(rows[0]!);
+      });
+    },
+  );
+
   app.get<{ Params: { id: string }; Querystring: { date: string } }>(
     '/venues/:id/bookings',
     { schema: { params: idParams, querystring: { type: 'object', required: ['date'], properties: { date: { type: 'string' } } } } },
