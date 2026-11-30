@@ -50,6 +50,7 @@ Request and response bodies are JSON. Times are instants with an offset
 | `GET /bookings/:id` | a booking |
 | `POST /bookings/:id/cancel` | cancels a confirmed booking |
 | `POST /bookings/:id/party-size` | `{ partySize }`: changes the party size of a confirmed booking that hasn't started, up to the resource's capacity |
+| `POST /bookings/:id/note` | `{ note }`: sets the note (up to 500 characters once trimmed; empty clears it) of a confirmed booking that hasn't started |
 | `GET /venues/:id/bookings?date=YYYY-MM-DD` | the confirmed bookings starting on that local day |
 | `GET /resources/:id/availability?date=YYYY-MM-DD&minutes=60` | free times that day, every 15 minutes |
 
