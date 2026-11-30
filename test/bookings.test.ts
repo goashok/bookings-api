@@ -154,6 +154,98 @@ describe('changing the party size', () => {
   });
 });
 
+describe('a booking note', () => {
+  const ZERO = '00000000-0000-0000-0000-000000000000';
+  const note = (id: string, body: unknown) => call('POST', `/bookings/${id}/note`, body);
+  const made = async () => {
+    const { table } = await venueWithTable();
+    return (await book(table.id, '2026-11-24T19:00:00Z', '2026-11-24T21:00:00Z')).body;
+  };
+  const stored = async (id: string) => (await call('GET', `/bookings/${id}`)).body.note;
+
+  it("is '' on a new booking, and POST /bookings does not take one", async () => {
+    const { table } = await venueWithTable();
+    const res = await book(table.id, '2026-11-24T19:00:00Z', '2026-11-24T21:00:00Z', { note: 'hello' });
+    expect(res.body.note).toBe('');
+    expect(await stored(res.body.id)).toBe('');
+  });
+
+  it('saves the trimmed note, shown by a later GET and list, changing nothing else', async () => {
+    const before = await made();
+    const res = await note(before.id, { note: '  Window seat please \n' });
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ ...before, note: 'Window seat please' });
+    expect((await call('GET', `/bookings/${before.id}`)).body).toEqual({ ...before, note: 'Window seat please' });
+    expect((await call('GET', '/bookings?guestEmail=ada@example.com')).body.bookings[0].note).toBe('Window seat please');
+  });
+
+  it('replaces a note, and clears it with empty or whitespace text', async () => {
+    const before = await made();
+    await note(before.id, { note: 'first' });
+    expect((await note(before.id, { note: 'second' })).body.note).toBe('second');
+    for (const text of ['', '   ']) {
+      await note(before.id, { note: 'second' });
+      const res = await note(before.id, { note: text });
+      expect(res.status).toBe(200);
+      expect(res.body.note).toBe('');
+      expect(await stored(before.id)).toBe('');
+    }
+  });
+
+  it('accepts 500 characters after trimming and refuses 501, leaving the note as it was', async () => {
+    const before = await made();
+    expect((await note(before.id, { note: ` ${'a'.repeat(500)} ` })).status).toBe(200);
+    const res = await note(before.id, { note: 'b'.repeat(501) });
+    expect(res.status).toBe(400);
+    expect(res.body).toEqual({ error: 'invalid_request', message: 'A note can be up to 500 characters.' });
+    expect(await stored(before.id)).toBe('a'.repeat(500));
+  });
+
+  it('rejects a body that does not fit, leaving the note as it was', async () => {
+    const before = await made();
+    await note(before.id, { note: 'keep' });
+    for (const body of [{}, { note: 5 }, { note: null }, { note: 'x', extra: true }, { note: 'x', partySize: 3 }]) {
+      const res = await note(before.id, body);
+      expect(res.status).toBe(400);
+      expect(res.body.error).toBe('invalid_request');
+      expect(res.body.message).toEqual(expect.any(String));
+    }
+    expect(await stored(before.id)).toBe('keep');
+  });
+
+  it('rejects an id that is not valid like cancel does, and an unknown id with 404', async () => {
+    const cancel = await call('POST', '/bookings/nope/cancel');
+    const res = await note('nope', { note: 'x' });
+    expect(res.status).toBe(400);
+    expect(res.body).toEqual(cancel.body);
+    const missing = await note(ZERO, { note: 'x' });
+    expect(missing.status).toBe(404);
+    expect(missing.body).toEqual({ error: 'not_found', message: 'No booking with that id.' });
+  });
+
+  it('refuses a cancelled booking', async () => {
+    const before = await made();
+    await note(before.id, { note: 'keep' });
+    await call('POST', `/bookings/${before.id}/cancel`);
+    const res = await note(before.id, { note: 'new' });
+    expect(res.status).toBe(409);
+    expect(res.body).toEqual({ error: 'already_cancelled', message: 'This booking is already cancelled.' });
+    expect(await stored(before.id)).toBe('keep');
+  });
+
+  it('refuses a booking that has started, or starts now', async () => {
+    const before = await made();
+    await note(before.id, { note: 'keep' });
+    for (const at of ['2026-11-24T19:00:00Z', '2026-11-24T20:00:00Z']) {
+      clock.now = new Date(at);
+      const res = await note(before.id, { note: 'new' });
+      expect(res.status).toBe(422);
+      expect(res.body).toEqual({ error: 'in_the_past', message: 'Only a booking that has not started can be changed.' });
+    }
+    expect(await stored(before.id)).toBe('keep');
+  });
+});
+
 describe("a venue's day", () => {
   it("lists the day's confirmed bookings, by the venue's local date", async () => {
     const { venue, table } = await venueWithTable({ timeZone: 'America/New_York' });
