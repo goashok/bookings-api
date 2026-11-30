@@ -105,6 +105,11 @@ export function bookingRoutes(app: FastifyInstance, db: Db, options: BookingOpti
           },
         },
       },
+      // additionalProperties: false would strip a note silently; a booking has no note when made, so refuse it.
+      preValidation: async (req) => {
+        const b = req.body as Record<string, unknown> | null;
+        if (b && typeof b === 'object' && 'note' in b) throw new ApiError(400, 'invalid_request', 'A note cannot be set when making a booking.');
+      },
     },
     async (req, reply) => {
       const body = req.body;

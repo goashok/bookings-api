@@ -166,8 +166,10 @@ describe('a booking note', () => {
   it("is '' on a new booking, and POST /bookings does not take one", async () => {
     const { table } = await venueWithTable();
     const res = await book(table.id, '2026-11-24T19:00:00Z', '2026-11-24T21:00:00Z', { note: 'hello' });
-    expect(res.body.note).toBe('');
-    expect(await stored(res.body.id)).toBe('');
+    expect(res.status).toBe(400);
+    const ok = await book(table.id, '2026-11-24T19:00:00Z', '2026-11-24T21:00:00Z');
+    expect(ok.body.note).toBe('');
+    expect(await stored(ok.body.id)).toBe('');
   });
 
   it('saves the trimmed note, shown by a later GET and list, changing nothing else', async () => {
