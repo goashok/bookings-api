@@ -25,6 +25,7 @@ export interface Booking {
   status: 'confirmed' | 'cancelled';
   createdAt: string;
   cancelledAt: string | null;
+  note: string;
 }
 
 interface BookingRow {
@@ -38,6 +39,7 @@ interface BookingRow {
   status: 'confirmed' | 'cancelled';
   created_at: Date | string;
   cancelled_at: Date | string | null;
+  note: string;
 }
 
 const iso = (v: Date | string) => new Date(v).toISOString();
@@ -52,6 +54,7 @@ const booking = (r: BookingRow): Booking => ({
   status: r.status,
   createdAt: iso(r.created_at),
   cancelledAt: r.cancelled_at === null ? null : iso(r.cancelled_at),
+  note: r.note,
 });
 
 const MIN_MINUTES = 15;
@@ -101,6 +104,11 @@ export function bookingRoutes(app: FastifyInstance, db: Db, options: BookingOpti
             endsAt: { type: 'string' },
           },
         },
+      },
+      // additionalProperties: false would strip a note silently; a booking has no note when made, so refuse it.
+      preValidation: async (req) => {
+        const b = req.body as Record<string, unknown> | null;
+        if (b && typeof b === 'object' && 'note' in b) throw new ApiError(400, 'invalid_request', 'A note cannot be set when making a booking.');
       },
     },
     async (req, reply) => {
@@ -203,6 +211,40 @@ export function bookingRoutes(app: FastifyInstance, db: Db, options: BookingOpti
         if (new Date(current.starts_at).getTime() <= options.now().getTime()) throw ruleBroken('in_the_past', 'Only a booking that has not started can be changed.');
         if (partySize > resource.capacity) throw ruleBroken('party_too_large', `${resource.name} seats up to ${resource.capacity}; this party is ${partySize}.`);
         const { rows } = await tx.query<BookingRow>('UPDATE bookings SET party_size = $2 WHERE id = $1 RETURNING *', [req.params.id, partySize]);
+        return booking(rows[0]!);
+      });
+    },
+  );
+
+  const NOTE_MAX = 500;
+  app.post<{ Params: { id: string }; Body: { note: string } }>(
+    '/bookings/:id/note',
+    {
+      schema: {
+        params: idParams,
+        // maxProperties rather than additionalProperties: false, which Fastify's validator would strip silently, not reject.
+        body: { type: 'object', required: ['note'], maxProperties: 1, properties: { note: { type: 'string' } } },
+      },
+      // Fastify coerces null and numbers to strings during validation; this endpoint is strict, so check the raw body first.
+      preValidation: async (req) => {
+        const b = req.body as { note?: unknown } | null;
+        if (b && typeof b === 'object' && 'note' in b && typeof b.note !== 'string') {
+          throw new ApiError(400, 'invalid_request', 'note must be text.');
+        }
+      },
+    },
+    async (req) => {
+      const note = req.body.note.trim();
+      if (note.length > NOTE_MAX) throw new ApiError(400, 'invalid_request', `A note can be up to ${NOTE_MAX} characters.`);
+      return db.transaction(async (tx) => {
+        const found = await tx.query<BookingRow>('SELECT * FROM bookings WHERE id = $1', [req.params.id]);
+        if (!found.rows[0]) throw notFound('booking');
+        await getResource(tx, found.rows[0].resource_id, { lock: true });
+        const current = (await tx.query<BookingRow>('SELECT * FROM bookings WHERE id = $1', [req.params.id])).rows[0];
+        if (!current) throw notFound('booking');
+        if (current.status === 'cancelled') throw conflict('already_cancelled', 'This booking is already cancelled.');
+        if (new Date(current.starts_at).getTime() <= options.now().getTime()) throw ruleBroken('in_the_past', 'Only a booking that has not started can be changed.');
+        const { rows } = await tx.query<BookingRow>('UPDATE bookings SET note = $2 WHERE id = $1 RETURNING *', [req.params.id, note]);
         return booking(rows[0]!);
       });
     },
